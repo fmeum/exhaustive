@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"encoding/gob"
 	"go/ast"
-	"go/token"
 	"reflect"
 	"testing"
 
@@ -15,57 +14,25 @@ func TestEnumMembersFact(t *testing.T) {
 	t.Run("String()", func(t *testing.T) {
 		e := enumMembersFact{
 			Members: enumMembers{
-				Names: []string{"Tundra", "Savanna", "Desert"},
-				NameToPos: map[string]token.Pos{
-					"Tundra":  100,
-					"Savanna": 200,
-					"Desert":  300,
-				},
-				NameToValue: map[string]constantValue{
-					"Tundra":  "1",
-					"Savanna": "2",
-					"Desert":  "3",
-				},
-				ValueToNames: map[constantValue][]string{
-					"1": {"Tundra"},
-					"2": {"Savanna"},
-					"3": {"Desert"},
-				},
+				{"Tundra", "1", 100},
+				{"Savanna", "2", 200},
+				{"Desert", "3", 300},
 			},
 		}
-		checkEnumMembersLiteral(t, "Biome", e.Members)
 		if want := "Tundra,Savanna,Desert"; e.String() != want {
 			t.Errorf("got %v, want %v", e.String(), want)
 		}
 
 		e = enumMembersFact{
 			Members: enumMembers{
-				Names: []string{"_", "add", "sub", "mul", "quotient", "remainder"},
-				NameToPos: map[string]token.Pos{
-					"_":         1,
-					"add":       11,
-					"sub":       12,
-					"mul":       33,
-					"quotient":  34,
-					"remainder": 35,
-				},
-				NameToValue: map[string]constantValue{
-					"_":         "0",
-					"add":       "1",
-					"sub":       "2",
-					"mul":       "3",
-					"quotient":  "3",
-					"remainder": "3",
-				},
-				ValueToNames: map[constantValue][]string{
-					"0": {"_"},
-					"1": {"add"},
-					"2": {"sub"},
-					"3": {"mul", "quotient", "remainder"},
-				},
+				{"_", "0", 1},
+				{"add", "1", 11},
+				{"sub", "2", 12},
+				{"mul", "3", 33},
+				{"quotient", "3", 34},
+				{"remainder", "3", 35},
 			},
 		}
-		checkEnumMembersLiteral(t, "Token", e.Members)
 		if want := "_,add,sub,mul,quotient,remainder"; e.String() != want {
 			t.Errorf("got %v, want %v", e.String(), want)
 		}
@@ -91,6 +58,41 @@ func TestFactsGob(t *testing.T) {
 		t.Run("fact type "+reflect.TypeOf(typ).String(), func(t *testing.T) {
 			checkOneFactType(t, typ)
 		})
+	}
+}
+
+// The gob encoding of facts must be deterministic, so that the analyzer's
+// output is reproducible for a given input (relevant e.g. for build systems
+// that cache analysis results, such as Bazel). Notably this means that fact
+// types must not contain maps, since gob encodes map entries in unspecified
+// order; enumMembers stores its members in a slice for this reason.
+func TestFactsGobDeterministic(t *testing.T) {
+	fact := &enumMembersFact{
+		Members: enumMembers{
+			{"Tundra", "1", 100},
+			{"Savanna", "2", 200},
+			{"Desert", "3", 300},
+		},
+	}
+
+	var prev []byte
+	for i := 0; i < 100; i++ {
+		var buf bytes.Buffer
+		if err := gob.NewEncoder(&buf).Encode(fact); err != nil {
+			t.Fatalf("failed to gob-encode: %s", err)
+		}
+		if prev != nil && !bytes.Equal(prev, buf.Bytes()) {
+			t.Fatalf("gob encoding is not deterministic:\n%v\n%v", prev, buf.Bytes())
+		}
+		prev = buf.Bytes()
+
+		var decoded enumMembersFact
+		if err := gob.NewDecoder(&buf).Decode(&decoded); err != nil {
+			t.Fatalf("failed to gob-decode: %s", err)
+		}
+		if !reflect.DeepEqual(fact, &decoded) {
+			t.Fatalf("got %+v, want %+v", &decoded, fact)
+		}
 	}
 }
 
@@ -150,36 +152,39 @@ func checkTypeEnumMembersFact(t *testing.T, factType reflect.Type) {
 func checkTypeEnumMembers(t *testing.T, enumMembersType reflect.Type) {
 	t.Helper()
 
-	assertTypeFields(t, enumMembersType, []wantField{
-		{"Names", "[]string"},
-		{"NameToPos", "map[string]token.Pos"},
-		{"NameToValue", "map[string]exhaustive.constantValue"},
-		{"ValueToNames", "map[exhaustive.constantValue][]string"},
+	if enumMembersType.Kind() != reflect.Slice {
+		t.Errorf("unexpected kind %v", enumMembersType.Kind())
+		return
+	}
+	enumMemberType := enumMembersType.Elem()
+
+	assertTypeFields(t, enumMemberType, []wantField{
+		{"Name", "string"},
+		{"Val", "exhaustive.constantValue"},
+		{"Pos", "token.Pos"},
 	})
 
 	// Check that types such as token.Pos and constantValue have basic
 	// underlying types (e.g. int, string).
 
 	// check token.Pos.
-	field, ok := enumMembersType.FieldByName("NameToPos")
+	field, ok := enumMemberType.FieldByName("Pos")
 	if !ok {
 		t.Errorf("failed to find field")
 		return
 	}
-	cvType := field.Type.Elem()
-	if cvType.Kind() != reflect.Int {
-		t.Errorf("unexpected kind %v", cvType.Kind())
+	if field.Type.Kind() != reflect.Int {
+		t.Errorf("unexpected kind %v", field.Type.Kind())
 	}
 
 	// check constantValue.
-	field, ok = enumMembersType.FieldByName("NameToValue")
+	field, ok = enumMemberType.FieldByName("Val")
 	if !ok {
 		t.Errorf("failed to find field")
 		return
 	}
-	cvType = field.Type.Elem()
-	if cvType.Kind() != reflect.String {
-		t.Errorf("unexpected kind %v", cvType.Kind())
+	if field.Type.Kind() != reflect.String {
+		t.Errorf("unexpected kind %v", field.Type.Kind())
 	}
 }
 
@@ -198,6 +203,9 @@ func assertTypeFields(t *testing.T, typ reflect.Type, wantFields []wantField) {
 		}
 		if field.Type.Kind() == reflect.Ptr {
 			t.Errorf("field %q is pointer", field.Name)
+		}
+		if field.Type.Kind() == reflect.Map {
+			t.Errorf("field %q is map; map entries gob-encode in unspecified order, making the encoding nondeterministic", field.Name)
 		}
 		if field.Name != wantFields[i].name {
 			t.Errorf("got %q, want %q", field.Name, wantFields[i].name)

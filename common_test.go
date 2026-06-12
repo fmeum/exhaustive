@@ -1,7 +1,6 @@
 package exhaustive
 
 import (
-	"go/token"
 	"go/types"
 	"reflect"
 	"regexp"
@@ -11,34 +10,14 @@ import (
 func TestChecklist(t *testing.T) {
 	et := enumType{types.NewTypeName(50, types.NewPackage("github.com/example/bar-go", "bar"), "T", nil)}
 	em := enumMembers{
-		Names: []string{"A", "B", "C", "D", "E", "F", "G"},
-		NameToPos: map[string]token.Pos{
-			"A": 0,
-			"B": 0,
-			"C": 0,
-			"D": 0,
-			"E": 0,
-			"F": 0,
-			"G": 0,
-		},
-		NameToValue: map[string]constantValue{
-			"A": "1",
-			"B": "2",
-			"C": "5",
-			"D": "2",
-			"E": "3",
-			"F": "2",
-			"G": "4",
-		},
-		ValueToNames: map[constantValue][]string{
-			"1": {"A"},
-			"2": {"B", "D", "F"},
-			"3": {"E"},
-			"4": {"G"},
-			"5": {"C"},
-		},
+		{"A", "1", 0},
+		{"B", "2", 0},
+		{"C", "5", 0},
+		{"D", "2", 0},
+		{"E", "3", 0},
+		{"F", "2", 0},
+		{"G", "4", 0},
 	}
-	checkEnumMembersLiteral(t, "TestChecklist", em)
 
 	checkRemaining := func(t *testing.T, h checklist, want map[string]struct{}) {
 		t.Helper()
@@ -195,37 +174,15 @@ func TestChecklist(t *testing.T) {
 
 	t.Run("blank identifier", func(t *testing.T) {
 		em := enumMembers{
-			Names: []string{"A", "B", "C", "D", "E", "F", "G", "_"},
-			NameToPos: map[string]token.Pos{
-				"A": 0,
-				"B": 0,
-				"C": 0,
-				"D": 0,
-				"E": 0,
-				"F": 0,
-				"G": 0,
-				"_": 0,
-			},
-			NameToValue: map[string]constantValue{
-				"A": "1",
-				"B": "2",
-				"C": "5",
-				"D": "2",
-				"E": "3",
-				"F": "2",
-				"G": "4",
-				"_": "0",
-			},
-			ValueToNames: map[constantValue][]string{
-				"0": {"_"},
-				"1": {"A"},
-				"2": {"B", "D", "F"},
-				"3": {"E"},
-				"4": {"G"},
-				"5": {"C"},
-			},
+			{"A", "1", 0},
+			{"B", "2", 0},
+			{"C", "5", 0},
+			{"D", "2", 0},
+			{"E", "3", 0},
+			{"F", "2", 0},
+			{"G", "4", 0},
+			{"_", "0", 0},
 		}
-		checkEnumMembersLiteral(t, "TestChecklist blank identifier", em)
 
 		var c checklist
 		c.add(et, em, true)
@@ -242,37 +199,15 @@ func TestChecklist(t *testing.T) {
 
 	t.Run("unexported", func(t *testing.T) {
 		em := enumMembers{
-			Names: []string{"A", "B", "C", "D", "E", "F", "G", "lowercase"},
-			NameToPos: map[string]token.Pos{
-				"A":         0,
-				"B":         0,
-				"C":         0,
-				"D":         0,
-				"E":         0,
-				"F":         0,
-				"G":         0,
-				"lowercase": 0,
-			},
-			NameToValue: map[string]constantValue{
-				"A":         "1",
-				"B":         "2",
-				"C":         "5",
-				"D":         "2",
-				"E":         "3",
-				"F":         "2",
-				"G":         "4",
-				"lowercase": "42",
-			},
-			ValueToNames: map[constantValue][]string{
-				"1":  {"A"},
-				"2":  {"B", "D", "F"},
-				"3":  {"E"},
-				"4":  {"G"},
-				"5":  {"C"},
-				"42": {"lowercase"},
-			},
+			{"A", "1", 0},
+			{"B", "2", 0},
+			{"C", "5", 0},
+			{"D", "2", 0},
+			{"E", "3", 0},
+			{"F", "2", 0},
+			{"G", "4", 0},
+			{"lowercase", "42", 0},
 		}
-		checkEnumMembersLiteral(t, "TestChecklist lowercase", em)
 
 		t.Run("include", func(t *testing.T) {
 			var c checklist

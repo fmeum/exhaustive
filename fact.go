@@ -4,6 +4,11 @@ import "golang.org/x/tools/go/analysis"
 
 // NOTE: Fact types must remain gob-coding compatible.
 // See TestFactsGob.
+//
+// NOTE: The gob encoding of fact types must be deterministic (e.g. it
+// must not contain maps, whose entries gob-encode in unspecified order),
+// so that the analyzer's output is reproducible for a given input.
+// See TestFactsGobDeterministic.
 
 var _ analysis.Fact = (*enumMembersFact)(nil)
 

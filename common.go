@@ -276,8 +276,8 @@ func (*checklist) reMatch(re *regexp.Regexp, s string) bool {
 }
 
 func (c *checklist) add(et enumType, em enumMembers, includeUnexported bool) {
-	addOne := func(name string) {
-		if isBlankIdentifier(name) {
+	addOne := func(m enumMember) {
+		if isBlankIdentifier(m.Name) {
 			// Blank identifier is often used to skip entries in iota
 			// lists.  Also, it can't be referenced anywhere (e.g. can't
 			// be referenced in switch statement cases) It doesn't make
@@ -285,21 +285,16 @@ func (c *checklist) add(et enumType, em enumMembers, includeUnexported bool) {
 			// exhaustiveness.
 			return
 		}
-		if !ast.IsExported(name) && !includeUnexported {
+		if !ast.IsExported(m.Name) && !includeUnexported {
 			return
 		}
-		if c.reMatch(c.ignoreConstantRe, fmt.Sprintf("%s.%s", et.Pkg().Path(), name)) {
+		if c.reMatch(c.ignoreConstantRe, fmt.Sprintf("%s.%s", et.Pkg().Path(), m.Name)) {
 			return
 		}
 		if c.reMatch(c.ignoreTypeRe, fmt.Sprintf("%s.%s", et.Pkg().Path(), et.TypeName.Name())) {
 			return
 		}
-		mem := member{
-			em.NameToPos[name],
-			et,
-			name,
-			em.NameToValue[name],
-		}
+		mem := member{m.Pos, et, m.Name, m.Val}
 		if c.checkl == nil {
 			c.checkl = make(map[member]struct{})
 		}
@@ -311,21 +306,18 @@ func (c *checklist) add(et enumType, em enumMembers, includeUnexported bool) {
 	}
 	c.info[et] = em
 
-	for _, name := range em.Names {
-		addOne(name)
+	for _, m := range em {
+		addOne(m)
 	}
 }
 
 func (c *checklist) found(val constantValue) {
 	// delete all same-valued items.
 	for et, em := range c.info {
-		for _, name := range em.ValueToNames[val] {
-			delete(c.checkl, member{
-				em.NameToPos[name],
-				et,
-				name,
-				em.NameToValue[name],
-			})
+		for _, m := range em {
+			if m.Val == val {
+				delete(c.checkl, member{m.Pos, et, m.Name, m.Val})
+			}
 		}
 	}
 }

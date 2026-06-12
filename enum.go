@@ -22,30 +22,25 @@ func (et enumType) String() string           { return et.TypeName.String() } // 
 func (et enumType) scope() *types.Scope      { return et.TypeName.Parent() } // scope that the type is declared in
 func (et enumType) factObject() types.Object { return et.TypeName }          // types.Object for fact export
 
-// enumMembers is the set of enum members for a single enum type.
-// The zero value is ready to use.
-type enumMembers struct {
-	Names        []string                   // enum member names
-	NameToPos    map[string]token.Pos       // enum member name -> AST position
-	NameToValue  map[string]constantValue   // enum member name -> constant value
-	ValueToNames map[constantValue][]string // constant value -> enum member names
+// enumMember is a single member of an enum type.
+// Fields are exported for gob-coding (see enumMembersFact).
+type enumMember struct {
+	Name string        // enum member name
+	Val  constantValue // constant value
+	Pos  token.Pos     // AST position
 }
+
+// enumMembers is the list of enum members for a single enum type, in AST
+// order. The zero value is ready to use.
+//
+// NOTE: This type is gob-coded as part of enumMembersFact. It must not
+// contain maps: gob encodes map entries in unspecified order, which would
+// make the fact encoding nondeterministic.
+type enumMembers []enumMember
 
 // add adds an enum member to the set.
 func (em *enumMembers) add(name string, val constantValue, pos token.Pos) {
-	if em.NameToPos == nil {
-		em.NameToPos = make(map[string]token.Pos)
-	}
-	if em.NameToValue == nil {
-		em.NameToValue = make(map[string]constantValue)
-	}
-	if em.ValueToNames == nil {
-		em.ValueToNames = make(map[constantValue][]string)
-	}
-	em.Names = append(em.Names, name)
-	em.NameToPos[name] = pos
-	em.NameToValue[name] = val
-	em.ValueToNames[val] = append(em.ValueToNames[val], name)
+	*em = append(*em, enumMember{name, val, pos})
 }
 
 func (em *enumMembers) String() string {
@@ -54,10 +49,10 @@ func (em *enumMembers) String() string {
 
 func (em *enumMembers) factString() string {
 	var buf strings.Builder
-	for j, vv := range em.Names {
-		buf.WriteString(vv)
+	for j, m := range *em {
+		buf.WriteString(m.Name)
 		// add comma separator between each enum member
-		if j != len(em.Names)-1 {
+		if j != len(*em)-1 {
 			buf.WriteString(",")
 		}
 	}
